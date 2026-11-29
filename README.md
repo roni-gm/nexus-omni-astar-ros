@@ -122,7 +122,7 @@ Setiap launch dijalankan di terminal terpisah:
 |---|---|
 | T1 | `roslaunch nexus_bringup bringup.launch` |
 | T2 | `roslaunch rplidar_ros rplidar_a2m8.launch` |
-| T3 | `roslaunch nexus_navigation navigation.launch scenario:=skenario1 max_vel:=0.25` |
+| T3 | `roslaunch nexus_navigation navigation.launch` |
 | T4 (laptop) | RViz (Docker), *Fixed Frame* = `map` |
 | T5 (laptop) | `./tarik_data.sh` |
 
@@ -132,7 +132,7 @@ Argumen `navigation.launch`:
 |---|---|---|
 | `follow` | `true` / `false` | robot bergerak, atau hanya merencanakan jalur (robot diam) |
 | `scenario` | `skenario1` … `skenario5` | label skenario di data |
-| `max_vel`, `max_wz` | `0.25`, `0.4` | batas kecepatan linear / sudut |
+| `max_vel`, `max_wz` | `0.35`, `0.5` | batas kecepatan linear / sudut |
 | `robot_radius` | `0.45` | radius robot untuk inflasi & cek rintangan |
 
 ### Lokalisasi cepat
