@@ -1,0 +1,13 @@
+<launch>
+  <!-- Port RPLIDAR A2M8 (CP2102). Pakai /dev/serial/by-id agar tidak tertukar
+       dengan Arduino (CH340) saat urutan ttyUSB0/ttyUSB1 berubah. -->
+  <arg name="serial_port" default="/dev/serial/by-id/usb-Silicon_Labs_CP2102_USB_to_UART_Bridge_a5a56a1436615f43823909aba737f884-if00-port0"/>
+
+  <node name="rplidarNode"          pkg="rplidar_ros"  type="rplidarNode" output="screen">
+  <param name="serial_port"         type="string" value="$(arg serial_port)"/>
+  <param name="serial_baudrate"     type="int"    value="115200"/>
+  <param name="frame_id"            type="string" value="laser"/>
+  <param name="inverted"            type="bool"   value="false"/>
+  <param name="angle_compensate"    type="bool"   value="true"/>
+  </node>
+</launch>

@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<!-- Hanya map_server. Sebelumnya file ini meng-include dirinya sendiri
+     (rekursi) dan memanggil rplidar.launch yang tidak ada.
+     Untuk lokalisasi lengkap gunakan localization.launch -->
+<launch>
+  <arg name="map_name" default="bookstore_map"/>
+
+  <node pkg="map_server"
+        type="map_server"
+        name="map_server"
+        args="$(find nexus_bringup)/map/$(arg map_name).yaml"
+        output="screen"/>
+</launch>

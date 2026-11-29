@@ -1,0 +1,101 @@
+x-nexus-dev: &nexus-dev
+  image: ros-noetic-gazebo:ubuntu20
+  build:
+    context: .
+    dockerfile: Dockerfile
+
+  depends_on:
+    - nexus-master
+
+  volumes:
+    - build:/workspace/build
+    - devel:/workspace/devel
+    - ./:/workspace/src/nexus
+    - /tmp/.X11-unix:/tmp/.X11-unix:rw
+
+  environment:
+    DISPLAY: ${DISPLAY}
+    QT_X11_NO_MITSHM: "1"
+    QT_QPA_PLATFORM: xcb
+    LIBGL_ALWAYS_SOFTWARE: "0"
+    ROS_MASTER_URI: http://localhost:11311
+    ROS_HOSTNAME: localhost
+    DRI_PRIME: "1"
+
+  devices:
+    - /dev/dri:/dev/dri
+
+  entrypoint: []
+  init: true
+  network_mode: host
+  stdin_open: true
+  tty: true
+  working_dir: /workspace
+
+services:
+  nexus-master:
+    image: ros-noetic-gazebo:ubuntu20
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: always
+    command: stdbuf -o L roscore
+    network_mode: host
+
+  nexus-dev:
+    <<: *nexus-dev
+    container_name: nexus-dev
+    command: >-
+      bash -c "source /opt/ros/noetic/setup.bash && catkin_make -C /workspace -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON && bash"
+
+  nexus-gazebo:
+    <<: *nexus-dev
+    container_name: nexus-gazebo
+    command: >-
+      bash -c "source /opt/ros/noetic/setup.bash && source /workspace/devel/setup.bash && roslaunch nexus_gazebo gazebo.launch"
+
+  nexus-slam:
+    <<: *nexus-dev
+    container_name: nexus-slam
+    command: >-
+      bash -c "source /opt/ros/noetic/setup.bash && source /workspace/devel/setup.bash && roslaunch nexus_bringup slam.launch"
+
+  nexus-slam-sim:
+    <<: *nexus-dev
+    container_name: nexus-slam-sim
+    command: >-
+      bash -c "source /opt/ros/noetic/setup.bash && source /workspace/devel/setup.bash && roslaunch nexus_bringup slam.launch use_sim_time:=true"
+
+  nexus-navigation:
+    <<: *nexus-dev
+    container_name: nexus-nav
+    command: >-
+      bash -c "source /opt/ros/noetic/setup.bash && source /workspace/devel/setup.bash && roslaunch nexus_navigation navigation.launch use_sim_time:=false map_name:=${MAP_NAME:-bookstore_map}"
+
+  nexus-navigation-sim:
+    <<: *nexus-dev
+    container_name: nexus-nav-sim
+    command: >-
+      bash -c "source /opt/ros/noetic/setup.bash && source /workspace/devel/setup.bash && roslaunch nexus_navigation navigation.launch use_sim_time:=true map_name:=${MAP_NAME:-bookstore_map}"
+
+  nexus-slam-rviz:
+    <<: *nexus-dev
+    container_name: nexus-slam-rviz
+    command: >-
+      bash -c "source /opt/ros/noetic/setup.bash && source /workspace/devel/setup.bash && rviz -d $(rospack find nexus_bringup)/config/slam.rviz"
+
+  nexus-nav-rviz:
+    <<: *nexus-dev
+    container_name: nexus-nav-rviz
+    command: >-
+      bash -c "source /opt/ros/noetic/setup.bash && source /workspace/devel/setup.bash && rviz -d $(rospack find nexus_navigation)/config/navigation.rviz"
+
+  nexus-map-saver:
+    <<: *nexus-dev
+    container_name: nexus-map-saver
+    command: >-
+      bash -c "source /opt/ros/noetic/setup.bash && source /workspace/devel/setup.bash && cd $(rospack find nexus_bringup)/map/ && rosrun map_server map_saver -f ${MAP_NAME:-map}"
+
+volumes:
+  build:
+  devel:

@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<!-- Alias: isi sebenarnya ada di nexus_navigation/launch/navigation.launch -->
+<launch>
+    <arg name="map_name" default="bookstore_map"/>
+    <arg name="scenario" default="skenario1"/>
+    <arg name="follow"   default="true"/>
+    <arg name="mode"     default="standar"/>
+
+    <include file="$(find nexus_navigation)/launch/navigation.launch">
+        <arg name="planner"  value="astar"/>
+        <arg name="map_name" value="$(arg map_name)"/>
+        <arg name="scenario" value="$(arg scenario)"/>
+        <arg name="follow"   value="$(arg follow)"/>
+        <arg name="mode"     value="$(arg mode)"/>
+    </include>
+</launch>

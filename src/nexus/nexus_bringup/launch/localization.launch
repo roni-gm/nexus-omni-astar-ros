@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<!-- Robot + LiDAR + peta + AMCL (tanpa planner).
+     Dipakai untuk mengecek / menyetel lokalisasi sebelum menjalankan A*:
+       roslaunch nexus_bringup localization.launch
+       roslaunch nexus_bringup localization.launch lidar_yaw:=3.14159
+-->
+<launch>
+  <arg name="map_name"     default="bookstore_map"/>
+  <arg name="use_sim_time" default="false"/>
+  <arg name="robot"        default="true"/>   <!-- base + TF robot -->
+  <arg name="lidar"        default="true"/>   <!-- driver RPLIDAR -->
+  <arg name="lidar_launch" default="rplidar_a2m8.launch"/>
+  <arg name="lidar_x"      default="0.0"/>
+  <arg name="lidar_y"      default="0.0"/>
+  <arg name="lidar_z"      default="0.15"/>
+  <arg name="lidar_yaw"    default="0.0"/>
+
+  <param name="/use_sim_time" value="$(arg use_sim_time)"/>
+
+  <!-- Robot base, TF dan LiDAR -->
+  <include if="$(arg robot)" file="$(find nexus_bringup)/launch/bringup.launch">
+    <arg name="lidar"        value="$(arg lidar)"/>
+    <arg name="lidar_launch" value="$(arg lidar_launch)"/>
+    <arg name="lidar_x"      value="$(arg lidar_x)"/>
+    <arg name="lidar_y"      value="$(arg lidar_y)"/>
+    <arg name="lidar_z"      value="$(arg lidar_z)"/>
+    <arg name="lidar_yaw"    value="$(arg lidar_yaw)"/>
+  </include>
+
+  <!-- Map Server -->
+  <include file="$(find nexus_bringup)/launch/map.launch">
+    <arg name="map_name" value="$(arg map_name)"/>
+  </include>
+
+  <!-- AMCL Localization -->
+  <node pkg="amcl" type="amcl" name="amcl" output="screen">
+    <rosparam file="$(find nexus_navigation)/config/amcl_params.yaml" command="load"/>
+    <remap from="scan" to="/scan"/>
+  </node>
+</launch>

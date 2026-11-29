@@ -1,0 +1,20 @@
+<launch>
+  <!-- Pemasangan LiDAR (lihat urdf/robot.urdf.xacro) -->
+  <arg name="lidar_x"   default="0.0"/>
+  <arg name="lidar_y"   default="0.0"/>
+  <arg name="lidar_z"   default="0.15"/>
+  <arg name="lidar_yaw" default="0.0"/>
+
+  <!-- Load robot description -->
+  <param name="robot_description"
+    command="$(find xacro)/xacro $(find nexus_description)/urdf/robot.urdf.xacro
+             lidar_x:=$(arg lidar_x) lidar_y:=$(arg lidar_y)
+             lidar_z:=$(arg lidar_z) lidar_yaw:=$(arg lidar_yaw)" />
+
+  <!-- State publisher -->
+  <node name="robot_state_publisher" pkg="robot_state_publisher" type="robot_state_publisher" />
+
+  <!-- Joint state publisher -->
+  <node name="joint_state_publisher" pkg="joint_state_publisher" type="joint_state_publisher" />
+
+</launch>

@@ -1,0 +1,16 @@
+<launch>
+
+  <!-- Load robot description -->
+  <param name="robot_description"
+    command="$(find xacro)/xacro $(find nexus_description)/urdf/robot.urdf.xacro" />
+
+  <!-- State publisher -->
+  <node name="robot_state_publisher" pkg="robot_state_publisher" type="robot_state_publisher" />
+
+  <!-- Joint state publisher -->
+  <node name="joint_state_publisher" pkg="joint_state_publisher" type="joint_state_publisher" />
+
+  <!-- RViz -->
+  <node name="rviz" pkg="rviz" type="rviz" />
+
+</launch>

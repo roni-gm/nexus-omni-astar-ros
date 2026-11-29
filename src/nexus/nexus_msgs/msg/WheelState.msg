@@ -1,0 +1,12 @@
+float32 target_fl
+float32 target_fr
+float32 target_rl
+float32 target_rr
+float32 measured_fl
+float32 measured_fr
+float32 measured_rl
+float32 measured_rr
+float32 output_fl
+float32 output_fr
+float32 output_rl
+float32 output_rr

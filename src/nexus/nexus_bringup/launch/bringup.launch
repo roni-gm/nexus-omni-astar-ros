@@ -1,0 +1,24 @@
+<launch>
+    <!-- Pemasangan LiDAR terhadap base_link (lihat nexus_description/urdf/robot.urdf.xacro) -->
+    <arg name="lidar_x"   default="0.0"/>
+    <arg name="lidar_y"   default="0.0"/>
+    <arg name="lidar_z"   default="0.15"/>
+    <arg name="lidar_yaw" default="0.0"/>
+
+    <!-- Driver RPLIDAR (opsional). Sesuaikan lidar_launch dengan model LiDAR
+         (robot ini: rplidar_a2m8.launch; lain: rplidar_a1.launch, rplidar_c1.launch, ...) -->
+    <arg name="lidar"        default="false"/>
+    <arg name="lidar_launch" default="rplidar_a2m8.launch"/>
+
+    <include file="$(find nexus_base)/launch/base.launch" />
+
+    <include file="$(find nexus_description)/launch/description.launch">
+        <arg name="lidar_x"   value="$(arg lidar_x)"/>
+        <arg name="lidar_y"   value="$(arg lidar_y)"/>
+        <arg name="lidar_z"   value="$(arg lidar_z)"/>
+        <arg name="lidar_yaw" value="$(arg lidar_yaw)"/>
+    </include>
+
+    <!-- frame_id driver = "laser", sama dengan nama link LiDAR di URDF -->
+    <include if="$(arg lidar)" file="$(find rplidar_ros)/launch/$(arg lidar_launch)"/>
+</launch>

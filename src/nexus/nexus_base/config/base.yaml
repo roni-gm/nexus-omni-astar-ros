@@ -1,0 +1,46 @@
+base_frame: "base_footprint"
+odom_frame: "odom"
+ppr: 3056
+wheel_radius: 0.05
+wheel_base: 0.17
+open_loop: true
+fl:
+  kp: 20.0
+  ki: 250.0
+  kd: 0.0
+  kv: 180.0
+  output_min: -255
+  output_max: 255
+  tolerance: 0.01
+  min_pwm: 0.0
+  derivative_alpha: 0.1
+fr:
+  kp: 20.0
+  ki: 250.0
+  kd: 0.0
+  kv: 180.0
+  output_min: -255
+  output_max: 255
+  tolerance: 0.01
+  min_pwm: 0.0
+  derivative_alpha: 0.1
+rl:
+  kp: 20.0
+  ki: 250.0
+  kd: 0.0
+  kv: 180.0
+  output_min: -255
+  output_max: 255
+  tolerance: 0.01
+  min_pwm: 0.0
+  derivative_alpha: 0.1
+rr:
+  kp: 20.0
+  ki: 250.0
+  kd: 0.0
+  kv: 180.0
+  output_min: -255
+  output_max: 255
+  tolerance: 0.01
+  min_pwm: 0.0
+  derivative_alpha: 0.1

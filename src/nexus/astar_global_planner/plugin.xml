@@ -1,0 +1,10 @@
+<library path="lib/libastar_global_planner">
+  <class name="astar_global_planner/AStarGlobalPlanner"
+         type="astar_global_planner::AStarGlobalPlanner"
+         base_class_type="nav_core::BaseGlobalPlanner">
+    <description>
+      A* global planner dengan weighted heuristic dan line-of-sight pruning
+      untuk robot Nexus Omni 4WD.
+    </description>
+  </class>
+</library>

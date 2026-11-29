@@ -1,0 +1,83 @@
+<?xml version="1.0"?>
+<!--
+  NAVIGASI NEXUS OMNI (peta + AMCL + A* + follower)
+  Urutan menjalankan:
+    T1: roslaunch nexus_bringup bringup.launch
+    T2: roslaunch rplidar_ros rplidar_a2m8.launch
+    T3: roslaunch nexus_navigation navigation.launch
+    T4: rviz -d ~/astar/src/nexus/nexus_plan_server/launch/astar_standar.rviz
+
+  Argumen T3 (opsional):
+    mode:=standar | modifikasi   A* standar (w=1) / A* modifikasi (w=w_mod + LOS pruning)
+    follow:=true | false         robot bergerak / diam (false = ambil data)
+    scenario:=skenario1          label data di ~/astar_data/astar_log.csv
+    map_name:=bookstore_map      peta di nexus_bringup/map (tanpa .yaml)
+    planner:=astar | movebase    movebase = plugin A* di move_base + DWA
+-->
+<launch>
+    <arg name="map_name"     default="bookstore_map"/>
+    <arg name="use_sim_time" default="false"/>
+
+    <arg name="planner"  default="astar"/>
+    <arg name="mode"     default="standar"/>
+    <arg name="w_mod"    default="1.5"/>
+    <arg name="follow"   default="true"/>
+    <arg name="scenario" default="skenario1"/>
+    <arg name="max_vel"  default="0.35"/>   <!-- kecepatan maksimal robot (m/s) -->
+    <arg name="max_wz"   default="0.5"/>    <!-- kecepatan putar maksimal (rad/s) -->
+
+    <arg name="robot_radius"  default="0.35"/>   <!-- setengah diagonal robot (m) -->
+    <arg name="safety_margin" default="0.10"/>
+
+    <!-- Parameter otomatis sesuai mode -->
+    <arg name="heuristic_weight" value="$(eval 1.0 if arg('mode') == 'standar' else float(arg('w_mod')))"/>
+    <arg name="smooth_path"      value="$(eval arg('mode') != 'standar')"/>
+
+    <param name="/use_sim_time" value="$(arg use_sim_time)"/>
+
+    <!-- Peta -->
+    <node pkg="map_server" type="map_server" name="map_server"
+          args="$(find nexus_bringup)/map/$(arg map_name).yaml" output="screen"/>
+
+    <!-- Lokalisasi -->
+    <node pkg="amcl" type="amcl" name="amcl" output="screen">
+        <rosparam file="$(find nexus_navigation)/config/amcl_params.yaml" command="load"/>
+        <rosparam file="$(find nexus_navigation)/config/start_pose.yaml" command="load"/>
+        <remap from="scan" to="/scan"/>
+    </node>
+
+    <!-- A* + pengikut jalur (dipakai untuk tugas akhir) -->
+    <group if="$(eval arg('planner') == 'astar')">
+        <node pkg="nexus_plan_server" type="astar_plan_server"
+              name="astar_plan_server" output="screen">
+            <param name="map_frame"        value="map"/>
+            <param name="base_frame"       value="base_footprint"/>
+            <param name="heuristic_weight" value="$(arg heuristic_weight)"/>
+            <param name="smooth_path"      value="$(arg smooth_path)"/>
+            <param name="allow_diagonal"   value="true"/>
+            <param name="enable_replan"    value="$(arg follow)"/>
+            <param name="robot_radius"     value="$(arg robot_radius)"/>
+            <param name="safety_margin"    value="$(arg safety_margin)"/>
+            <param name="scenario"         value="$(arg scenario)"/>
+        </node>
+
+        <node if="$(arg follow)" pkg="nexus_plan_server" type="astar_path_follower.py"
+              name="astar_path_follower" output="screen">
+            <param name="max_vel" value="$(arg max_vel)"/>
+            <param name="max_wz"  value="$(arg max_wz)"/>
+            <param name="robot_radius" value="$(arg robot_radius)"/>
+        </node>
+    </group>
+
+    <!-- Opsional: plugin A* di move_base + DWA -->
+    <group if="$(eval arg('planner') == 'movebase')">
+        <include file="$(find nexus_navigation)/launch/move_base.launch"/>
+        <param name="/move_base/AStarGlobalPlanner/heuristic_weight" value="$(arg heuristic_weight)"/>
+        <param name="/move_base/AStarGlobalPlanner/smooth_path"      value="$(arg smooth_path)"/>
+    </group>
+    <!-- Pencatat data per run: goal diberikan -> goal tercapai (~/astar_data/astar_run_log.csv) -->
+    <node pkg="nexus_navigation" type="run_logger.py" name="run_logger" output="screen">
+        <param name="follow" value="$(arg follow)"/>
+    </node>
+
+</launch>

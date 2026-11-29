@@ -1,0 +1,36 @@
+<launch>
+    <arg name="config_dir" default="$(find nexus_navigation)/config"/>
+
+    <node pkg="move_base"
+          type="move_base"
+          name="move_base"
+          respawn="false"
+          output="screen">
+
+        <!-- ===== Planner ===== -->
+        <param name="base_global_planner" value="astar_global_planner/AStarGlobalPlanner"/>
+        <param name="base_local_planner"  value="dwa_local_planner/DWAPlannerROS"/>
+
+        <!-- ===== Costmap ===== -->
+        <rosparam file="$(arg config_dir)/costmap_common_params.yaml"
+                  command="load" ns="global_costmap"/>
+        <rosparam file="$(arg config_dir)/costmap_common_params.yaml"
+                  command="load" ns="local_costmap"/>
+        <rosparam file="$(arg config_dir)/global_costmap_params.yaml"
+                  command="load"/>
+        <rosparam file="$(arg config_dir)/local_costmap_params.yaml"
+                  command="load"/>
+
+        <!-- ===== Global planner (A*) ===== -->
+        <rosparam file="$(arg config_dir)/global_planner_params.yaml"
+                  command="load"/>
+
+        <!-- ===== Local planner (DWA) ===== -->
+        <rosparam file="$(arg config_dir)/dwa_local_planner_params.yaml"
+                  command="load"/>
+
+        <!-- ===== Move base ===== -->
+        <rosparam file="$(arg config_dir)/move_base_params.yaml"
+                  command="load"/>
+    </node>
+</launch>

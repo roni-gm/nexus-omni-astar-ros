@@ -1,0 +1,10 @@
+AStarGlobalPlanner:
+  heuristic_weight: 1.0      # 1.0 = A* standar, >1.0 = weighted A*
+  smooth_path: false         # true = line-of-sight pruning (A* modifikasi)
+  use_spline: false
+  lethal_cost: 253
+  cost_weight: 2.0
+  allow_unknown: false
+  collision_check_step: 0.025
+  update_path: true
+  update_threshold: 0.1

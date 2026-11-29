@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<package format="2">
+  <name>nexus_msgs</name>
+  <version>0.0.1</version>
+  <description>nexus_msgs</description>
+  <author>rosuser</author>
+  <license>BSD</license>
+  <url>http://ros.org/wiki/nexus_msgs</url>
+  <maintainer email="test@example.com">rosuser</maintainer>
+
+  <buildtool_depend>catkin</buildtool_depend>
+
+  <build_depend>message_generation</build_depend>
+  <build_export_depend>message_runtime</build_export_depend>
+  <exec_depend>message_runtime</exec_depend>
+</package>

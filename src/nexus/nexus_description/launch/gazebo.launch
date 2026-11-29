@@ -1,0 +1,12 @@
+
+<launch>
+
+  <param name="robot_description"
+         command="$(find xacro)/xacro '$(find nexus_description)/urdf/robot.urdf.xacro'"/>
+
+  <node pkg="gazebo_ros"
+        type="spawn_model"
+        name="spawn_nexus"
+        args="-urdf -param robot_description -model nexus -z 0.001"
+        output="screen"/>
+</launch>

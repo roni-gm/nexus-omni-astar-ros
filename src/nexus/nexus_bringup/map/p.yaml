@@ -1,0 +1,8 @@
+# Peta simulasi Gazebo bookstore (384x384). Sebelumnya salah menunjuk
+# bookstore_map.pgm (1024x1024) sehingga peta bergeser ~15.6 m.
+image: p.pgm
+resolution: 0.050000
+origin: [-10.000000, -10.000000, 0.000000]
+negate: 0
+occupied_thresh: 0.65
+free_thresh: 0.196
