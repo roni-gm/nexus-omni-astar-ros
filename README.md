@@ -133,7 +133,7 @@ Argumen `navigation.launch`:
 | `follow` | `true` / `false` | robot bergerak, atau hanya merencanakan jalur (robot diam) |
 | `scenario` | `skenario1` … `skenario5` | label skenario di data |
 | `max_vel`, `max_wz` | `0.25`, `0.4` | batas kecepatan linear / sudut |
-| `robot_radius` | `0.28` | radius robot untuk inflasi & cek rintangan |
+| `robot_radius` | `0.45` | radius robot untuk inflasi & cek rintangan |
 
 ### Lokalisasi cepat
 
