@@ -30,7 +30,7 @@ from rosgraph_msgs.msg import Log
 from tf.transformations import euler_from_quaternion
 
 KOLOM = [
-    'run', 'waktu', 'skenario', 'heuristic_weight', 'smooth_path', 'mode', 'status',
+    'run', 'skenario', 'uji_ke', 'tanggal', 'jam', 'sesi', 'goal_ke', 'heuristic_weight', 'smooth_path', 'mode', 'status',
     'start_x', 'start_y', 'goal_x', 'goal_y', 'jarak_garis_lurus_m',
     'waktu_pencarian_ms', 'node_dieksplorasi', 'panjang_jalur_m', 'jumlah_waypoint',
     'jumlah_titik_belok', 'jarak_min_rintangan_m', 'tabrakan',
@@ -41,7 +41,7 @@ ANGKA = ['jarak_garis_lurus_m', 'waktu_pencarian_ms', 'node_dieksplorasi', 'panj
          'jumlah_waypoint', 'jumlah_titik_belok', 'jarak_min_rintangan_m', 'waktu_tempuh_s',
          'jarak_tempuh_aktual_m', 'error_posisi_akhir_m', 'jumlah_replan', 'deteksi_rintangan']
 # kunci di baris 'A* data:' -> kolom CSV
-PETA = {'skenario': 'skenario', 'heuristic_weight': 'heuristic_weight',
+PETA = {'sesi': 'sesi', 'goal_ke': 'goal_ke', 'skenario': 'skenario', 'heuristic_weight': 'heuristic_weight',
         'smooth_path': 'smooth_path', 'waktu_pencarian_ms': 'waktu_pencarian_ms',
         'node': 'node_dieksplorasi', 'panjang_m': 'panjang_jalur_m',
         'waypoint': 'jumlah_waypoint', 'titik_belok': 'jumlah_titik_belok',
@@ -76,13 +76,13 @@ def ringkas(rows):
     for r in rows:
         if r.get('status') not in ('sampai', 'diam'):
             continue
-        key = (r['skenario'], r['heuristic_weight'], r['smooth_path'], r['mode'])
+        key = (r.get('tanggal', ''), r['skenario'], r['heuristic_weight'], r['smooth_path'], r['mode'])
         grup.setdefault(key, []).append(r)
     out = []
     for key in sorted(grup):
         rs = grup[key]
-        baris = {'skenario': key[0], 'heuristic_weight': key[1], 'smooth_path': key[2],
-                 'mode': key[3], 'jumlah_run': len(rs),
+        baris = {'tanggal': key[0], 'skenario': key[1], 'heuristic_weight': key[2],
+                 'smooth_path': key[3], 'mode': key[4], 'jumlah_run': len(rs),
                  'tabrakan_ya': sum(1 for r in rs if r.get('tabrakan', '').lower() == 'ya')}
         for k in ANGKA:
             v = []
@@ -99,10 +99,65 @@ def ringkas(rows):
             else:
                 baris[k + '_mean'] = baris[k + '_sd'] = ''
         out.append(baris)
-    kolom = ['skenario', 'heuristic_weight', 'smooth_path', 'mode', 'jumlah_run', 'tabrakan_ya']
+    kolom = ['tanggal', 'skenario', 'heuristic_weight', 'smooth_path', 'mode', 'jumlah_run', 'tabrakan_ya']
     for k in ANGKA:
         kolom += [k + '_mean', k + '_sd']
     return kolom, out
+
+
+LAPORAN = [('Waktu pencarian (ms)', 'waktu_pencarian_ms'),
+           ('Node dieksplorasi', 'node_dieksplorasi'),
+           ('Panjang jalur (m)', 'panjang_jalur_m'),
+           ('Jumlah waypoint', 'jumlah_waypoint'),
+           ('Jumlah titik belok', 'jumlah_titik_belok'),
+           ('Waktu tempuh (s)', 'waktu_tempuh_s'),
+           ('Deteksi obstacle', 'deteksi_rintangan')]
+
+
+def tulis_laporan(path, rows):
+    """Tabel siap laporan: per skenario uji 1, 2, 3, ... lalu rata-rata & simpangan baku."""
+    urutan, grup = [], {}
+    for r in rows:
+        if r.get('status') not in ('sampai', 'diam'):
+            continue
+        key = (r.get('tanggal', ''), r['skenario'], r['mode'])   # PER_TANGGAL
+        if key not in grup:
+            grup[key] = []
+            urutan.append(key)
+        grup[key].append(r)
+    tmp = path + '.tmp'
+    with open(tmp, 'w') as f:
+        w = csv.writer(f)
+        w.writerow(['Tanggal', 'Skenario', 'Mode', 'Uji ke-', 'Jam'] + [l for l, _ in LAPORAN])
+        for key in urutan:
+            rs = grup[key]
+            for r in rs:
+                w.writerow([key[0], key[1], key[2], r.get('uji_ke', ''), r.get('jam', '')]
+                           + [r.get(k, '') for _, k in LAPORAN])
+            for nama, fn in (('Rata-rata', 'mean'), ('Simpangan baku', 'sd')):
+                isi = []
+                for _, k in LAPORAN:
+                    v = []
+                    for r in rs:
+                        try:
+                            v.append(float(r[k]))
+                        except (ValueError, KeyError, TypeError):
+                            if k == 'deteksi_rintangan' and key[2] == 'gerak':
+                                v.append(0.0)   # kosong = tidak ada obstacle
+                    if not v:
+                        isi.append('')
+                        continue
+                    m = sum(v) / len(v)
+                    if fn == 'mean':
+                        isi.append('%.3f' % m)
+                    else:
+                        isi.append('%.3f' % (math.sqrt(sum((x - m) ** 2 for x in v) / (len(v) - 1))
+                                             if len(v) > 1 else 0.0))
+                w.writerow([key[0], key[1], key[2], nama, ''] + isi)
+            w.writerow([])
+        f.flush()
+        os.fsync(f.fileno())
+    os.rename(tmp, path)
 
 
 def tulis_aman(path, kolom, rows):
@@ -125,6 +180,7 @@ class RunLogger(object):
             os.makedirs(d)
         self.log_file = os.path.join(d, 'astar_run_log.csv')
         self.sum_file = os.path.join(d, 'astar_run_ringkasan.csv')
+        self.lap_file = os.path.join(d, 'astar_tabel_laporan.csv')
         self.follow = rospy.get_param('~follow', True)
         self.timeout = rospy.get_param('~timeout', 300.0)       # detik
         self.gap = rospy.get_param('~episode_gap', 2.0)         # jeda antar-deteksi rintangan (s)
@@ -168,6 +224,7 @@ class RunLogger(object):
         self.rows.append(row)
         kolom, out = ringkas(self.rows)
         tulis_aman(self.sum_file, kolom, out)
+        tulis_laporan(self.lap_file, self.rows)
 
     # ---------------- helper ----------------
     def pose(self):
@@ -256,7 +313,8 @@ class RunLogger(object):
         row = dict((k, '') for k in KOLOM)
         row.update({
             'run': len(self.rows) + 1,
-            'waktu': datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+            'tanggal': datetime.datetime.now().strftime('%Y-%m-%d'),
+            'jam': datetime.datetime.now().strftime('%H:%M:%S'),
             'mode': 'gerak' if self.follow else 'diam',
             'status': status,
             'start_x': '%.3f' % sx, 'start_y': '%.3f' % sy,
@@ -266,6 +324,12 @@ class RunLogger(object):
         })
         for k, kol in PETA.items():
             row[kol] = plan.get(k, '')
+        if status in ('sampai', 'diam'):
+            row['uji_ke'] = 1 + sum(1 for r in self.rows
+                                    if r.get('tanggal') == row['tanggal'] and
+                                    r.get('skenario') == row['skenario'] and
+                                    r.get('mode') == row['mode'] and
+                                    r.get('status') in ('sampai', 'diam'))
         if self.follow and status == 'sampai':
             row['waktu_tempuh_s'] = '%.2f' % (t_end - r['t0']).to_sec()
             row['jarak_tempuh_aktual_m'] = '%.3f' % r['jarak']

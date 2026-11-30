@@ -30,6 +30,8 @@
 #include <sstream>
 #include <cstdlib>
 #include <sys/stat.h>
+#include <ctime>
+#include <cstdio>
 
 class AStarPlanServer
 {
@@ -180,6 +182,8 @@ private:
 
   // Pengujian
   std::string scenario_;
+  std::string session_id_;   // waktu node dijalankan (YYYYmmdd_HHMMSS)
+  int goal_count_;           // goal ke-berapa dalam sesi ini
   std::string log_file_;
   double turn_threshold_deg_;
   double min_dist_search_radius_;

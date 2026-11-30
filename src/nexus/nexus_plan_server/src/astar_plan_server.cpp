@@ -1,5 +1,7 @@
 #include <nexus_plan_server/astar_plan_server.hpp>
 
+static std::string waktuLokal(const char *fmt);
+
 AStarPlanServer::AStarPlanServer()
     : pnh_("~"),
       tf_listener_(tf_buffer_),
@@ -51,6 +53,10 @@ AStarPlanServer::AStarPlanServer()
   pnh_.param<std::string>(
       "log_file", log_file_, data_dir + "/astar_log.csv");
 
+  session_id_ = waktuLokal("%Y%m%d_%H%M%S");
+  goal_count_ = 0;
+  ROS_INFO("A*: sesi data %s", session_id_.c_str());
+
   map_sub_ = nh_.subscribe(
       "/map", 1,
       &AStarPlanServer::mapCallback, this);
@@ -90,6 +96,17 @@ void AStarPlanServer::mapCallback(
   ROS_INFO_ONCE("A* received map");
 }
 
+// Waktu lokal (zona waktu Jetson) dalam format strftime
+static std::string waktuLokal(const char *fmt)
+{
+  std::time_t t = std::time(NULL);
+  std::tm tm_lokal;
+  localtime_r(&t, &tm_lokal);
+  char buf[32];
+  std::strftime(buf, sizeof(buf), fmt, &tm_lokal);
+  return std::string(buf);
+}
+
 void AStarPlanServer::goalCallback(
     const geometry_msgs::PoseStamped::ConstPtr &goal_msg)
 {
@@ -101,6 +118,7 @@ void AStarPlanServer::goalCallback(
 
   current_goal_ = *goal_msg;
   goal_active_ = true;
+  ++goal_count_;
 
   planPath(current_goal_);
 }
@@ -1005,8 +1023,20 @@ void AStarPlanServer::logMetrics(
   bool need_header = true;
   {
     std::ifstream in(log_file_.c_str());
-    need_header = !in.good() ||
-                  in.peek() == std::ifstream::traits_type::eof();
+    std::string first;
+    if (in.good() && std::getline(in, first) && !first.empty())
+    {
+      need_header = false;
+      if (first.compare(0, 8, "tanggal,") != 0)   // format lama
+      {
+        in.close();
+        const std::string lama = log_file_.substr(0, log_file_.size() - 4) +
+                                 "_lama_" + session_id_ + ".csv";
+        std::rename(log_file_.c_str(), lama.c_str());
+        ROS_WARN("A*: format CSV lama disimpan ke %s", lama.c_str());
+        need_header = true;
+      }
+    }
   }
 
   std::ofstream out(log_file_.c_str(), std::ios::app);
@@ -1018,7 +1048,7 @@ void AStarPlanServer::logMetrics(
   else
   {
     if (need_header)
-      out << "waktu,skenario,heuristic_weight,smooth_path,replan,sukses,"
+      out << "tanggal,jam,sesi,goal_ke,skenario,heuristic_weight,smooth_path,replan,sukses,"
              "start_x,start_y,goal_x,goal_y,jarak_garis_lurus_m,"
              "waktu_pencarian_ms,waktu_total_ms,node_dieksplorasi,"
              "panjang_jalur_m,jumlah_waypoint,jumlah_titik_belok,"
@@ -1026,7 +1056,10 @@ void AStarPlanServer::logMetrics(
 
     out.setf(std::ios::fixed);
     out.precision(3);
-    out << ros::WallTime::now().toSec() << ","
+    out << waktuLokal("%Y-%m-%d") << ","
+        << waktuLokal("%H:%M:%S") << ","
+        << session_id_ << ","
+        << goal_count_ << ","
         << scenario_ << ","
         << heuristic_weight_ << ","
         << (smooth_path_ ? "true" : "false") << ","
@@ -1047,7 +1080,9 @@ void AStarPlanServer::logMetrics(
   std::ostringstream ss;
   ss.setf(std::ios::fixed);
   ss.precision(3);
-  ss << "skenario: " << scenario_
+  ss << "sesi: " << session_id_
+     << ", goal_ke: " << goal_count_
+     << ", skenario: " << scenario_
      << ", heuristic_weight: " << heuristic_weight_
      << ", smooth_path: " << (smooth_path_ ? "true" : "false")
      << ", replan: " << (is_replan ? "true" : "false")
