@@ -35,11 +35,13 @@ KOLOM = [
     'waktu_pencarian_ms', 'node_dieksplorasi', 'panjang_jalur_m', 'jumlah_waypoint',
     'jumlah_titik_belok', 'jarak_min_rintangan_m', 'tabrakan',
     'waktu_tempuh_s', 'jarak_tempuh_aktual_m', 'error_posisi_akhir_m',
+    'posisi_akhir_x', 'posisi_akhir_y', 'error_x_m', 'error_y_m', 'kecepatan_rata_rata_mps',
     'jumlah_replan', 'deteksi_rintangan', 'celah_min_rintangan_m',
 ]
 ANGKA = ['jarak_garis_lurus_m', 'waktu_pencarian_ms', 'node_dieksplorasi', 'panjang_jalur_m',
          'jumlah_waypoint', 'jumlah_titik_belok', 'jarak_min_rintangan_m', 'waktu_tempuh_s',
-         'jarak_tempuh_aktual_m', 'error_posisi_akhir_m', 'jumlah_replan', 'deteksi_rintangan']
+         'jarak_tempuh_aktual_m', 'error_posisi_akhir_m', 'error_x_m', 'error_y_m', 'kecepatan_rata_rata_mps',
+         'jumlah_replan', 'deteksi_rintangan']
 # kunci di baris 'A* data:' -> kolom CSV
 PETA = {'sesi': 'sesi', 'goal_ke': 'goal_ke', 'skenario': 'skenario', 'heuristic_weight': 'heuristic_weight',
         'smooth_path': 'smooth_path', 'waktu_pencarian_ms': 'waktu_pencarian_ms',
@@ -110,8 +112,61 @@ LAPORAN = [('Waktu pencarian (ms)', 'waktu_pencarian_ms'),
            ('Panjang jalur (m)', 'panjang_jalur_m'),
            ('Jumlah waypoint', 'jumlah_waypoint'),
            ('Jumlah titik belok', 'jumlah_titik_belok'),
+           ('Jarak min rintangan (m)', 'jarak_min_rintangan_m'),
            ('Waktu tempuh (s)', 'waktu_tempuh_s'),
+           ('Jarak tempuh (m)', 'jarak_tempuh_aktual_m'),
+           ('Posisi akhir X (m)', 'posisi_akhir_x'),
+           ('Posisi akhir Y (m)', 'posisi_akhir_y'),
+           ('Error posisi X (m)', 'error_x_m'),
+           ('Error posisi Y (m)', 'error_y_m'),
+           ('Kecepatan rata-rata (m/s)', 'kecepatan_rata_rata_mps'),
            ('Deteksi obstacle', 'deteksi_rintangan')]
+
+
+def tulis_tabel_skenario(path, rows):
+    """Tabel seperti TABLE 3 jurnal rujukan: baris = metrik, kolom = skenario,
+    isi = rata-rata uji yang berhasil, dipisah per tanggal."""
+    per_tgl = {}
+    urut_tgl = []
+    for r in rows:
+        if r.get('status') not in ('sampai', 'diam'):
+            continue
+        t = r.get('tanggal', '')
+        if t not in per_tgl:
+            per_tgl[t] = ([], {})
+            urut_tgl.append(t)
+        urut, grup = per_tgl[t]
+        key = (r['skenario'], r['mode'])
+        if key not in grup:
+            grup[key] = []
+            urut.append(key)
+        grup[key].append(r)
+    tmp = path + '.tmp'
+    with open(tmp, 'w') as f:
+        w = csv.writer(f)
+        for t in urut_tgl:
+            urut, grup = per_tgl[t]
+            w.writerow(['Tanggal ' + t] + ['%s (%s)' % k for k in urut])
+            w.writerow(['Jumlah uji'] + [len(grup[k]) for k in urut])
+            w.writerow(['Tabrakan (kali)'] + [sum(1 for r in grup[k] if r.get('tabrakan', '').lower() == 'ya')
+                                              for k in urut])
+            for label, kol in LAPORAN:
+                isi = []
+                for k in urut:
+                    v = []
+                    for r in grup[k]:
+                        try:
+                            v.append(float(r[kol]))
+                        except (ValueError, KeyError, TypeError):
+                            if kol == 'deteksi_rintangan' and k[1] == 'gerak':
+                                v.append(0.0)
+                    isi.append('%.3f' % (sum(v) / len(v)) if v else '')
+                if any(isi):
+                    w.writerow([label] + isi)
+            w.writerow([])
+        f.flush()
+        os.fsync(f.fileno())
+    os.rename(tmp, path)
 
 
 def tulis_laporan(path, rows):
@@ -181,6 +236,7 @@ class RunLogger(object):
         self.log_file = os.path.join(d, 'astar_run_log.csv')
         self.sum_file = os.path.join(d, 'astar_run_ringkasan.csv')
         self.lap_file = os.path.join(d, 'astar_tabel_laporan.csv')
+        self.skn_file = os.path.join(d, 'astar_tabel_skenario.csv')
         self.follow = rospy.get_param('~follow', True)
         self.timeout = rospy.get_param('~timeout', 300.0)       # detik
         self.gap = rospy.get_param('~episode_gap', 2.0)         # jeda antar-deteksi rintangan (s)
@@ -225,6 +281,7 @@ class RunLogger(object):
         kolom, out = ringkas(self.rows)
         tulis_aman(self.sum_file, kolom, out)
         tulis_laporan(self.lap_file, self.rows)
+        tulis_tabel_skenario(self.skn_file, self.rows)
 
     # ---------------- helper ----------------
     def pose(self):
@@ -336,6 +393,13 @@ class RunLogger(object):
             p = self.pose()
             if p is not None:
                 row['error_posisi_akhir_m'] = '%.3f' % math.hypot(gx - p[0], gy - p[1])
+                row['posisi_akhir_x'] = '%.3f' % p[0]
+                row['posisi_akhir_y'] = '%.3f' % p[1]
+                row['error_x_m'] = '%.3f' % abs(gx - p[0])
+                row['error_y_m'] = '%.3f' % abs(gy - p[1])
+            dt_ = (t_end - r['t0']).to_sec()
+            if dt_ > 0:
+                row['kecepatan_rata_rata_mps'] = '%.3f' % (r['jarak'] / dt_)
         if r['obs'] > 0:  # kolom rintangan diisi hanya jika ada deteksi
             row['deteksi_rintangan'] = r['obs']
             if r['celah'] != float('inf'):

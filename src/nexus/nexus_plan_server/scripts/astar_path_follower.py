@@ -20,6 +20,7 @@ import tf2_ros
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import Path
 from sensor_msgs.msg import LaserScan
+from std_srvs.srv import Empty
 from tf.transformations import euler_from_quaternion
 
 
@@ -105,12 +106,15 @@ class AStarPathFollower(object):
             'turn_look': rospy.get_param('~turn_look', 0.30),
             'path_res': rospy.get_param('~path_resolution', 0.05),
             'turn_slow_min': rospy.get_param('~turn_slow_min', 0.4),
-            'xy_tol': rospy.get_param('~xy_tolerance', 0.10),
+            'xy_tol': rospy.get_param('~xy_tolerance', 0.05),
             'yaw_tol': rospy.get_param('~yaw_tolerance', 0.15),
         }
         # Sebelum jalan: putar di tempat agar DEPAN robot (2 roda depan)
         # searah jalur, lalu arah hadap dikunci selama berjalan.
         self.align_start = rospy.get_param('~align_start', True)
+        # Sisi robot yang dianggap DEPAN saat menyejajarkan dengan jalur:
+        # 0 = depan asli (sumbu x base_footprint), 180 = sisi belakang.
+        self.arah_depan = math.radians(rospy.get_param('~arah_depan_deg', 0.0))
         self.align_dist = rospy.get_param('~align_distance', 0.40)
         self.align_tol = math.radians(rospy.get_param('~align_tolerance_deg', 4.0))
         # Cek rintangan DI SEPANJANG JALUR di depan (bukan kerucut), sehingga
@@ -125,6 +129,12 @@ class AStarPathFollower(object):
         self.map_frame = rospy.get_param('~map_frame', 'map')
         self.base_frame = rospy.get_param('~base_frame', 'base_footprint')
 
+        # Ketelitian di goal: berhenti, rapatkan AMCL, lalu koreksi pelan (maks N kali)
+        self.settle_max = rospy.get_param('~settle_attempts', 3)
+        self.settle_updates = rospy.get_param('~settle_updates', 15)
+        self.settle_vel = rospy.get_param('~settle_velocity', 0.08)
+        self.settle_count = 0
+        self.goal_xy = None
         self.path_xy = []
         self.goal_yaw = 0.0
         self.hold_yaw = None
@@ -155,7 +165,13 @@ class AStarPathFollower(object):
         self.path_xy = [(ps.pose.position.x, ps.pose.position.y) for ps in msg.poses]
         self.goal_yaw = yaw_of(msg.poses[-1].pose.orientation)
         self.idx = 0
-        self.hold_yaw = None   # ditentukan saat loop pertama
+        gx, gy = self.path_xy[-1]
+        sama = (self.goal_xy is not None and self.hold_yaw is not None and
+                math.hypot(gx - self.goal_xy[0], gy - self.goal_xy[1]) < 0.15)
+        if not sama:
+            self.hold_yaw = None   # goal baru: arah ditentukan ulang saat loop pertama
+            self.settle_count = 0
+        self.goal_xy = (gx, gy)
         self.active = True
         rospy.loginfo('Follower: jalur baru %d titik, mulai bergerak', len(self.path_xy))
 
@@ -165,6 +181,17 @@ class AStarPathFollower(object):
     # ---------------- helper ----------------
     def stop(self):
         self.cmd_pub.publish(Twist())
+
+    def rapatkan(self):
+        """Paksa AMCL memperbarui posisi saat robot diam di dekat goal."""
+        try:
+            rospy.wait_for_service('/request_nomotion_update', timeout=1.0)
+            srv = rospy.ServiceProxy('/request_nomotion_update', Empty)
+            for _ in range(self.settle_updates):
+                srv()
+                rospy.sleep(0.1)
+        except (rospy.ROSException, rospy.ServiceException):
+            rospy.sleep(1.0)
 
     def robot_pose(self):
         t = self.tf_buffer.lookup_transform(self.map_frame, self.base_frame,
@@ -228,13 +255,9 @@ class AStarPathFollower(object):
 
                 if self.hold_yaw is None:
                     if self.align_start:
-                        # arah jalur: dari robot ke titik jalur sejauh align_dist
+                        # arah garis lurus dari robot ke goal
                         tx, ty = self.path_xy[-1]
-                        for (px, py) in self.path_xy:
-                            if math.hypot(px - rx, py - ry) >= self.align_dist:
-                                tx, ty = px, py
-                                break
-                        target = math.atan2(ty - ry, tx - rx)
+                        target = wrap(math.atan2(ty - ry, tx - rx) - self.arah_depan)
                         err = wrap(target - ryaw)
                         if abs(err) > self.align_tol:
                             cmd = Twist()
@@ -258,9 +281,25 @@ class AStarPathFollower(object):
                     rx, ry, ryaw, self.path_xy, self.hold_yaw, self.goal_yaw, self.idx, self.p)
 
                 if done:
+                    self.stop()
+                    if self.settle_count < self.settle_max:
+                        self.settle_count += 1
+                        rospy.loginfo('Follower: tiba di sekitar tujuan, merapatkan lokalisasi (%d/%d)',
+                                      self.settle_count, self.settle_max)
+                        self.rapatkan()
+                        try:
+                            rx, ry, ryaw = self.robot_pose()
+                        except tf2_ros.TransformException:
+                            pass
+                        sisa = math.hypot(self.path_xy[-1][0] - rx, self.path_xy[-1][1] - ry)
+                        if sisa >= self.p['xy_tol']:
+                            rospy.loginfo('Follower: sisa jarak %.3f m, koreksi posisi pelan', sisa)
+                            rate.sleep()
+                            continue
+                    sisa = math.hypot(self.path_xy[-1][0] - rx, self.path_xy[-1][1] - ry)
                     self.active = False
                     self.stop()
-                    rospy.loginfo('Follower: goal tercapai')
+                    rospy.loginfo('Follower: goal tercapai (sisa %.3f m)', sisa)
                 else:
                     d = self.path_clearance(rx, ry, ryaw)
                     if d < self.stop_dist:
@@ -273,6 +312,10 @@ class AStarPathFollower(object):
                         slow = self.robot_radius + self.slow_margin
                         if d < slow:
                             k = max(0.3, (d - self.stop_dist) / (slow - self.stop_dist))
+                        if self.settle_count > 0:
+                            v_ = math.hypot(vx, vy)
+                            if v_ > self.settle_vel:
+                                k = min(k, self.settle_vel / v_)
                         cmd = Twist()
                         cmd.linear.x = vx * k
                         cmd.linear.y = vy * k

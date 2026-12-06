@@ -1,7 +1,7 @@
 # Posisi start tetap di ruang uji (dibuat oleh pose_awal.py simpan)
-initial_pose_x: 9.752
-initial_pose_y: 16.050
-initial_pose_a: -0.059
+initial_pose_x: -21.467
+initial_pose_y: 2.178
+initial_pose_a: 2.973
 initial_cov_xx: 0.04
 initial_cov_yy: 0.04
 initial_cov_aa: 0.03

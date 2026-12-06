@@ -1,21 +1,7 @@
 <?xml version="1.0"?>
-<!--
-  NAVIGASI NEXUS OMNI (peta + AMCL + A* + follower)
-  Urutan menjalankan:
-    T1: roslaunch nexus_bringup bringup.launch
-    T2: roslaunch rplidar_ros rplidar_a2m8.launch
-    T3: roslaunch nexus_navigation navigation.launch
-    T4: rviz -d ~/astar/src/nexus/nexus_plan_server/launch/astar_standar.rviz
 
-  Argumen T3 (opsional):
-    mode:=standar | modifikasi   A* standar (w=1) / A* modifikasi (w=w_mod + LOS pruning)
-    follow:=true | false         robot bergerak / diam (false = ambil data)
-    scenario:=skenario1          label data di ~/astar_data/astar_log.csv
-    map_name:=bookstore_map      peta di nexus_bringup/map (tanpa .yaml)
-    planner:=astar | movebase    movebase = plugin A* di move_base + DWA
--->
 <launch>
-    <arg name="map_name"     default="bookstore_map"/>
+    <arg name="map_name"     default="nexus_map"/>
     <arg name="use_sim_time" default="false"/>
 
     <arg name="planner"  default="astar"/>
@@ -25,8 +11,10 @@
     <arg name="scenario" default="skenario1"/>
     <arg name="max_vel"  default="0.35"/>   <!-- kecepatan maksimal robot (m/s) -->
     <arg name="max_wz"   default="0.5"/>    <!-- kecepatan putar maksimal (rad/s) -->
+    <arg name="align_start" default="true"/>  <!-- false = arah hadap dikunci seperti saat start -->
+    <arg name="arah_depan"  default="-90"/>   <!-- 0 = depan asli, -90 = sisi kanan, 90 = sisi kiri, 180 = sisi belakang -->
 
-    <arg name="robot_radius"  default="0.35"/>   <!-- setengah diagonal robot (m) -->
+    <arg name="robot_radius"  default="0.33"/>   <!-- setengah diagonal robot (m) -->
     <arg name="safety_margin" default="0.10"/>
 
     <!-- Parameter otomatis sesuai mode -->
@@ -66,6 +54,8 @@
             <param name="max_vel" value="$(arg max_vel)"/>
             <param name="max_wz"  value="$(arg max_wz)"/>
             <param name="robot_radius" value="$(arg robot_radius)"/>
+            <param name="align_start" value="$(arg align_start)"/>
+            <param name="arah_depan_deg" value="$(arg arah_depan)"/>
         </node>
     </group>
 
