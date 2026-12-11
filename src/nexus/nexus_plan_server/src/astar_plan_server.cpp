@@ -185,14 +185,19 @@ void AStarPlanServer::scanCallback(
 
   obstacles_.swap(new_obstacles);
 
-  if (enable_replan_ &&
-      goal_active_ &&
-      !current_path_.poses.empty() &&
-      (ros::Time::now() - last_plan_time_).toSec() > replan_interval_ &&
-      pathBlocked(current_path_))
+  if (enable_replan_ && goal_active_ &&
+      (ros::Time::now() - last_plan_time_).toSec() > replan_interval_)
   {
-    ROS_WARN("A* path blocked. Replanning...");
-    planPath(current_goal_, true);
+    if (current_path_.poses.empty())
+    {
+      ROS_WARN_THROTTLE(2.0, "A*: belum ada jalur, mencoba lagi...");
+      planPath(current_goal_, true);
+    }
+    else if (pathBlocked(current_path_))
+    {
+      ROS_WARN("A* path blocked. Replanning...");
+      planPath(current_goal_, true);
+    }
   }
 }
 
@@ -618,6 +623,11 @@ void AStarPlanServer::planPath(
   if (!worldToCell(goal_x, goal_y, gx, gy) ||
       blocked_[gy * w + gx])
   {
+    if (is_replan)
+    {
+      ROS_WARN_THROTTLE(2.0, "A*: goal tertutup rintangan, jalur lama tetap dipakai, coba lagi");
+      return;
+    }
     ROS_WARN("Goal is occupied, unknown, or too close to an obstacle");
     publishPath(empty_path, start_yaw, goal_yaw);
     logMetrics(false, is_replan, start_x, start_y, goal_x, goal_y,
@@ -716,6 +726,12 @@ void AStarPlanServer::planPath(
 
   if (publish_explored_)
     publishExplored(closed);
+
+  if (!found && is_replan)
+  {
+    ROS_WARN_THROTTLE(2.0, "A*: replan gagal, jalur lama tetap dipakai, coba lagi");
+    return;
+  }
 
   if (!found)
   {

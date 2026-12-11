@@ -5,8 +5,8 @@ astar_path_follower.py - Pengikut jalur /astar_path untuk robot omni (ROS Melodi
 
 Membaca /astar_path (frame map), posisi robot dari TF map -> base_footprint,
 lalu mengirim /cmd_vel (vx, vy, wz):
- 1. Saat goal baru: robot berputar di tempat sampai DEPAN robot (2 roda depan)
-    searah jalur (align_start).
+ 1. Omni murni: robot TIDAK berputar; arah hadap saat goal diberikan dikunci,
+    robot bergeser maju/samping/diagonal mengikuti jalur (align_start=false).
  2. Arah hadap DIKUNCI selama berjalan (robot tidak berputar, hanya bergeser
     maju/samping/diagonal), sehingga pembacaan LiDAR/AMCL stabil.
  3. Melambat menjelang belokan dan berhenti jika ada rintangan dekat (/scan).
@@ -95,23 +95,23 @@ class AStarPathFollower(object):
 
     def __init__(self):
         self.p = {
-            'lookahead': rospy.get_param('~lookahead', 0.15),
+            'lookahead': rospy.get_param('~lookahead', 0.30),
             'max_vel': rospy.get_param('~max_vel', 0.15),
-            'min_vel': rospy.get_param('~min_vel', 0.05),
-            'k_v': rospy.get_param('~k_v', 0.8),
+            'min_vel': rospy.get_param('~min_vel', 0.06),
+            'k_v': rospy.get_param('~k_v', 1.2),
             'max_wz': rospy.get_param('~max_wz', 0.3),
             'k_w': rospy.get_param('~k_w', 2.0),
             'rotate_at_goal': rospy.get_param('~rotate_at_goal', False),
             'yaw_deadband': math.radians(rospy.get_param('~yaw_deadband_deg', 1.0)),
             'turn_look': rospy.get_param('~turn_look', 0.30),
             'path_res': rospy.get_param('~path_resolution', 0.05),
-            'turn_slow_min': rospy.get_param('~turn_slow_min', 0.4),
+            'turn_slow_min': rospy.get_param('~turn_slow_min', 0.6),
             'xy_tol': rospy.get_param('~xy_tolerance', 0.05),
             'yaw_tol': rospy.get_param('~yaw_tolerance', 0.15),
         }
         # Sebelum jalan: putar di tempat agar DEPAN robot (2 roda depan)
         # searah jalur, lalu arah hadap dikunci selama berjalan.
-        self.align_start = rospy.get_param('~align_start', True)
+        self.align_start = rospy.get_param('~align_start', False)
         # Sisi robot yang dianggap DEPAN saat menyejajarkan dengan jalur:
         # 0 = depan asli (sumbu x base_footprint), 180 = sisi belakang.
         self.arah_depan = math.radians(rospy.get_param('~arah_depan_deg', 0.0))
@@ -125,7 +125,7 @@ class AStarPathFollower(object):
         self.slow_margin = rospy.get_param('~slow_margin', 0.15)    # melambat jika celah < radius+ini
         self.stop_dist = self.robot_radius + self.stop_margin
         self.ignore_dist = rospy.get_param('~ignore_distance', 0.25)
-        self.rate_hz = rospy.get_param('~rate', 10.0)
+        self.rate_hz = rospy.get_param('~rate', 20.0)
         self.map_frame = rospy.get_param('~map_frame', 'map')
         self.base_frame = rospy.get_param('~base_frame', 'base_footprint')
 

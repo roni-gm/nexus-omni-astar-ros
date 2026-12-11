@@ -11,7 +11,7 @@
     <arg name="scenario" default="skenario1"/>
     <arg name="max_vel"  default="0.35"/>   <!-- kecepatan maksimal robot (m/s) -->
     <arg name="max_wz"   default="0.5"/>    <!-- kecepatan putar maksimal (rad/s) -->
-    <arg name="align_start" default="true"/>  <!-- false = arah hadap dikunci seperti saat start -->
+    <arg name="align_start" default="false"/>  <!-- false = arah hadap dikunci seperti saat start -->
     <arg name="arah_depan"  default="-90"/>   <!-- 0 = depan asli, -90 = sisi kanan, 90 = sisi kiri, 180 = sisi belakang -->
 
     <arg name="robot_radius"  default="0.33"/>   <!-- setengah diagonal robot (m) -->
@@ -70,4 +70,6 @@
         <param name="follow" value="$(arg follow)"/>
     </node>
 
+    <!-- Tampilan RViz: rintangan, START/GOAL, jalur awal, jejak robot -->
+    <node pkg="nexus_navigation" type="tampilan_nav.py" name="tampilan_nav" output="screen"><param name="robot_radius" value="$(arg robot_radius)"/><param name="safety_margin" value="$(arg safety_margin)"/></node>
 </launch>
