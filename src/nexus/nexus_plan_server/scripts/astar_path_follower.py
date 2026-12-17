@@ -15,10 +15,12 @@ from __future__ import print_function
 
 import math
 
+import numpy as np
+
 import rospy
 import tf2_ros
 from geometry_msgs.msg import Twist
-from nav_msgs.msg import Path
+from nav_msgs.msg import Path, OccupancyGrid
 from sensor_msgs.msg import LaserScan
 from std_srvs.srv import Empty
 from tf.transformations import euler_from_quaternion
@@ -119,10 +121,10 @@ class AStarPathFollower(object):
         self.align_tol = math.radians(rospy.get_param('~align_tolerance_deg', 4.0))
         # Cek rintangan DI SEPANJANG JALUR di depan (bukan kerucut), sehingga
         # dinding di samping/ujung tikungan tidak membuat robot berhenti.
-        self.robot_radius = rospy.get_param('~robot_radius', 0.28)
+        self.robot_radius = rospy.get_param('~robot_radius', 0.33)
         self.check_dist = rospy.get_param('~check_distance', 0.80)   # panjang jalur yang dicek (m)
-        self.stop_margin = rospy.get_param('~stop_margin', 0.03)    # berhenti jika celah < radius+ini
-        self.slow_margin = rospy.get_param('~slow_margin', 0.15)    # melambat jika celah < radius+ini
+        self.stop_margin = rospy.get_param('~stop_margin', 0.02)    # berhenti jika celah < radius+ini
+        self.slow_margin = rospy.get_param('~slow_margin', 0.05)    # melambat jika celah < radius+ini
         self.stop_dist = self.robot_radius + self.stop_margin
         self.ignore_dist = rospy.get_param('~ignore_distance', 0.25)
         self.rate_hz = rospy.get_param('~rate', 20.0)
@@ -149,6 +151,8 @@ class AStarPathFollower(object):
         self.cmd_pub = rospy.Publisher('/cmd_vel', Twist, queue_size=1)
         rospy.Subscriber('/astar_path', Path, self.cb_path, queue_size=1)
         rospy.Subscriber('/scan', LaserScan, self.cb_scan, queue_size=1)
+        self.peta = None
+        rospy.Subscriber('/map', OccupancyGrid, self.cb_map, queue_size=1)
         rospy.on_shutdown(self.stop)
 
         rospy.loginfo('A* path follower siap (max_vel=%.2f m/s, lookahead=%.2f m, align_start=%s)',
@@ -177,6 +181,30 @@ class AStarPathFollower(object):
 
     def cb_scan(self, msg):
         self.scan = msg
+
+    def cb_map(self, msg):
+        d = np.array(msg.data, dtype=np.int16).reshape(msg.info.height, msg.info.width)
+        occ = d >= 65
+        h, w = occ.shape
+        r = int(round(0.15 / msg.info.resolution))
+        pad = np.pad(occ, r, mode='constant')
+        dekat = np.zeros_like(occ)
+        for dy in range(-r, r + 1):
+            for dx in range(-r, r + 1):
+                if dx * dx + dy * dy <= r * r:
+                    dekat |= pad[r + dy:r + dy + h, r + dx:r + dx + w]
+        self.peta = (msg.info.resolution, msg.info.origin.position.x,
+                     msg.info.origin.position.y, w, h, (d == 0) & ~dekat)
+
+    def titik_baru(self, wx, wy):
+        if self.peta is None:
+            return True
+        res, ox, oy, w, h, baru = self.peta
+        cx = int((wx - ox) / res)
+        cy = int((wy - oy) / res)
+        if cx < 0 or cy < 0 or cx >= w or cy >= h:
+            return False
+        return bool(baru[cy, cx])
 
     # ---------------- helper ----------------
     def stop(self):
@@ -233,6 +261,9 @@ class AStarPathFollower(object):
                 by = ly + r * math.sin(a + lyaw)
                 wx = rx + c * bx - s_ * by                 # frame map
                 wy = ry + s_ * bx + c * by
+                if not self.titik_baru(wx, wy):
+                    a += self.scan.angle_increment
+                    continue
                 for (px, py) in ahead:
                     d = math.hypot(wx - px, wy - py)
                     if d < best:
@@ -311,7 +342,7 @@ class AStarPathFollower(object):
                         k = 1.0
                         slow = self.robot_radius + self.slow_margin
                         if d < slow:
-                            k = max(0.3, (d - self.stop_dist) / (slow - self.stop_dist))
+                            k = max(0.5, (d - self.stop_dist) / (slow - self.stop_dist))
                         if self.settle_count > 0:
                             v_ = math.hypot(vx, vy)
                             if v_ > self.settle_vel:

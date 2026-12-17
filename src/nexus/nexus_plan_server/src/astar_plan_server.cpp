@@ -9,8 +9,8 @@ AStarPlanServer::AStarPlanServer()
       static_dirty_(false),
       goal_active_(false),
       last_plan_time_(0, 0),
-      robot_radius_(0.22),
-      safety_margin_(0.08),
+      robot_radius_(0.33),
+      safety_margin_(0.05),
       heuristic_weight_(1.0),
       start_clear_radius_(0.30),
       path_step_(0.20),
@@ -29,8 +29,8 @@ AStarPlanServer::AStarPlanServer()
   pnh_.param<std::string>(
       "map_frame", map_frame_, "map");
 
-  pnh_.param("robot_radius", robot_radius_, 0.22);
-  pnh_.param("safety_margin", safety_margin_, 0.08);
+  pnh_.param("robot_radius", robot_radius_, 0.33);
+  pnh_.param("safety_margin", safety_margin_, 0.05);
   pnh_.param("heuristic_weight", heuristic_weight_, 1.0);
   pnh_.param("start_clear_radius", start_clear_radius_, 0.30);
   pnh_.param("path_step", path_step_, 0.20);

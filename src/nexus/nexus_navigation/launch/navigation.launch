@@ -15,7 +15,7 @@
     <arg name="arah_depan"  default="-90"/>   <!-- 0 = depan asli, -90 = sisi kanan, 90 = sisi kiri, 180 = sisi belakang -->
 
     <arg name="robot_radius"  default="0.33"/>   <!-- setengah diagonal robot (m) -->
-    <arg name="safety_margin" default="0.10"/>
+    <arg name="safety_margin" default="0.05"/>
 
     <!-- Parameter otomatis sesuai mode -->
     <arg name="heuristic_weight" value="$(eval 1.0 if arg('mode') == 'standar' else float(arg('w_mod')))"/>

@@ -128,7 +128,9 @@ class PelacakRintangan(object):
     def perbarui(self, kena, bebas, now):
         shape = bebas.shape
         dekat_kena = dilasi(self.grid(kena, shape), self.tol)
-        dekat_lama = dilasi(self.grid(list(self.sel.keys()), shape), self.tol)
+        grid_lama = self.grid(list(self.sel.keys()), shape)
+        dekat_lama = dilasi(grid_lama, self.tol)
+        sekitar_lama = dilasi(grid_lama, 6)
         peristiwa = []
 
         for c in list(self.sel.keys()):
@@ -141,9 +143,10 @@ class PelacakRintangan(object):
                 if (not dekat_lama[c[1], c[0]] and
                         now - self.t_bebas[c[1], c[0]] < 2.0):
                     peristiwa.append(c)
-                self.sel[c] = [now, now]
+                self.sel[c] = [now, now, 2 if sekitar_lama[c[1], c[0]] else 1]
             else:
                 self.sel[c][1] = now
+                self.sel[c][2] += 1
 
         self.t_bebas[bebas & ~dekat_kena] = now
         for grup in kelompokkan(peristiwa, 4):
@@ -155,26 +158,36 @@ class PelacakRintangan(object):
         for c in list(self.sel.keys()):
             umur_lihat = now - self.sel[c][1]
             if umur_lihat > self.t_lupa or (umur_lihat > self.t_hilang_gerak and
-                                            area_gerak[c[1], c[0]]):
+                                            (area_gerak[c[1], c[0]] or self.sel[c][2] < 2)):
                 del self.sel[c]
 
-    def pisah(self, now):
+    def pisah(self, now, cepat=False, t_cepat=3.0):
         diam, gerak = [], []
         h, w = self.t_gerak.shape
         m = 6
         for grup in kelompokkan(self.sel.keys()):
             if len(grup) < self.min_sel:
                 continue
+            if max(self.sel[c][2] for c in grup) < 2:
+                continue
             xs = [c[0] for c in grup]
             ys = [c[1] for c in grup]
             x0, x1 = max(0, min(xs) - m), min(w, max(xs) + m + 1)
             y0, y1 = max(0, min(ys) - m), min(h, max(ys) + m + 1)
             gerak_akhir = self.t_gerak[y0:y1, x0:x1].max()
-            umur = now - min(self.sel[c][0] for c in grup)
-            if umur >= self.t_diam and now - gerak_akhir >= self.t_diam:
+            awal = min(self.sel[c][0] for c in grup)
+            umur = now - awal
+            tak_pernah_gerak = now - gerak_akhir >= self.t_diam
+            if cepat and tak_pernah_gerak and umur >= t_cepat:
+                diam.extend(grup)
+            elif umur >= self.t_diam and now - gerak_akhir >= self.t_diam:
                 diam.extend(grup)
             else:
-                gerak.extend(grup)
+                for c in grup:
+                    if now - self.sel[c][1] > self.t_hilang_gerak:
+                        del self.sel[c]
+                    else:
+                        gerak.append(c)
         return diam, gerak
 
 
@@ -191,11 +204,12 @@ class TampilanNav(object):
     def __init__(self):
         self.frame = rospy.get_param('~map_frame', 'map')
         self.base = rospy.get_param('~base_frame', 'base_footprint')
-        self.radius_aman = (rospy.get_param('~robot_radius', 0.35) +
-                            rospy.get_param('~safety_margin', 0.10))
+        self.radius_aman = (rospy.get_param('~robot_radius', 0.33) +
+                            rospy.get_param('~safety_margin', 0.05))
         self.jarak_dinding = rospy.get_param('~jarak_dinding', 0.25)
         self.jangkauan = rospy.get_param('~jangkauan_max', 6.0)
         self.t_diam = rospy.get_param('~t_diam', 15.0)
+        self.t_diam_uji = rospy.get_param('~t_diam_uji', 3.0)
         self.tol_gerak = rospy.get_param('~toleransi_gerak', 0.10)
         self.pelacak = None
         self.peta = None
@@ -219,7 +233,7 @@ class TampilanNav(object):
 
         rospy.Timer(rospy.Duration(rospy.get_param('~periode_rintangan', 0.5)), self.loop_rintangan)
         rospy.Timer(rospy.Duration(0.1), self.loop_tampilan)
-        rospy.loginfo('tampilan_nav v3: siap (radius warna %.2f m, filter dinding %.2f m, diam setelah %.0f s tanpa gerak)',
+        rospy.loginfo('tampilan_nav v3.3: siap (radius warna %.2f m, filter dinding %.2f m, diam setelah %.0f s tanpa gerak)',
                       self.radius_aman, self.jarak_dinding, self.t_diam)
 
     def reset_goal(self, goal):
@@ -348,7 +362,10 @@ class TampilanNav(object):
 
         r = np.array(scan.ranges, dtype=np.float32)
         a = scan.angle_min + np.arange(len(r)) * scan.angle_increment
-        ok = np.isfinite(r) & (r >= scan.range_min) & (r <= min(scan.range_max, self.jangkauan))
+        valid = np.isfinite(r) & (r >= scan.range_min) & (r <= scan.range_max)
+        ujung = np.minimum(r[valid] - 0.10, self.jangkauan)
+        a_all = a[valid]
+        ok = valid & (r <= self.jangkauan)
         r, a = r[ok], a[ok]
         x = tx + r * np.cos(a + yaw)
         y = ty + r * np.sin(a + yaw)
@@ -363,18 +380,19 @@ class TampilanNav(object):
 
         bebas = np.zeros((p['h'], p['w']), dtype=bool)
         langkah = p['res'] * 0.7
-        for d in np.arange(0.15, r.max() if r.size else 0.0, langkah):
-            aktif = d < r - 0.10
+        for d in np.arange(0.15, ujung.max() if ujung.size else 0.0, langkah):
+            aktif = d < ujung
             if not aktif.any():
                 break
-            ex = np.floor((tx + d * np.cos(a[aktif] + yaw) - p['ox']) / p['res']).astype(int)
-            ey = np.floor((ty + d * np.sin(a[aktif] + yaw) - p['oy']) / p['res']).astype(int)
+            ex = np.floor((tx + d * np.cos(a_all[aktif] + yaw) - p['ox']) / p['res']).astype(int)
+            ey = np.floor((ty + d * np.sin(a_all[aktif] + yaw) - p['oy']) / p['res']).astype(int)
             ok2 = (ex >= 0) & (ex < p['w']) & (ey >= 0) & (ey < p['h'])
             bebas[ey[ok2], ex[ok2]] = True
 
         now = rospy.get_time()
         self.pelacak.perbarui(sel, bebas, now)
-        diam, gerak = self.pelacak.pisah(now)
+        uji = self.goal is not None and self.t_selesai is None
+        diam, gerak = self.pelacak.pisah(now, uji, self.t_diam_uji)
         if self.goal is not None:
             self.tersimpan.update(diam)
         semua_diam = self.tersimpan.union(diam)
